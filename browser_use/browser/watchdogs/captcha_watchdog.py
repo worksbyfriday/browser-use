@@ -167,6 +167,16 @@ class CaptchaWatchdog(BaseWatchdog):
 	# Public API
 	# ------------------------------------------------------------------
 
+	@property
+	def captcha_solving_info(self) -> dict[str, str] | None:
+		"""Non-blocking check: return vendor/url if a captcha is currently being solved, else None."""
+		if not self._captcha_solving:
+			return None
+		return {
+			'vendor': self._captcha_info.get('vendor', 'unknown'),
+			'url': self._captcha_info.get('url', ''),
+		}
+
 	async def wait_if_captcha_solving(self, timeout: float | None = None) -> CaptchaWaitResult | None:
 		"""Wait if a captcha is currently being solved.
 

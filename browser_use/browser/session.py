@@ -462,6 +462,13 @@ class BrowserSession(BaseModel):
 		except Exception:
 			return False
 
+	@property
+	def captcha_solving_info(self) -> dict[str, str] | None:
+		"""Non-blocking check: return vendor/url if a captcha is currently being solved, else None."""
+		if self._captcha_watchdog is not None:
+			return self._captcha_watchdog.captcha_solving_info
+		return None
+
 	async def wait_if_captcha_solving(self, timeout: float | None = None) -> 'CaptchaWaitResult | None':
 		"""Wait if a captcha is currently being solved by the browser proxy.
 

@@ -1026,20 +1026,49 @@ class Agent(Generic[Context, AgentStructuredOutput]):
 		try:
 			if self.browser_session:
 				try:
+					# Log before blocking if a captcha is being solved
+					captcha_info = self.browser_session.captcha_solving_info
+					if captcha_info:
+						self.logger.info('\n')
+						self.logger.info(f'📍 Step {self.state.n_steps}:')
+						self.logger.info(f'  🔒 CAPTCHA detected ({captcha_info["vendor"]}) — waiting for solver...')
+						await self._demo_mode_log(
+							f'🔒 CAPTCHA detected ({captcha_info["vendor"]}) — waiting for solver...',
+							'info',
+							{'step': self.state.n_steps},
+						)
+
 					captcha_wait = await self.browser_session.wait_if_captcha_solving()
 					if captcha_wait and captcha_wait.waited:
-						# Reset step timing to exclude the captcha wait from step duration metrics
-						self.step_start_time = time.time()
 						duration_s = captcha_wait.duration_ms / 1000
 						outcome = captcha_wait.result  # 'success' | 'failed' | 'timeout'
-						msg = f'Waited {duration_s:.1f}s for {captcha_wait.vendor} CAPTCHA to be solved. Result: {outcome}.'
-						self.logger.info(f'🔒 {msg}')
+
+						# Log completion on the same step
+						if outcome == 'success':
+							self.logger.info(f'  🔓 CAPTCHA solved successfully in {duration_s:.1f}s')
+						elif outcome == 'timeout':
+							self.logger.info(f'  ⏰ CAPTCHA solver timed out after {duration_s:.1f}s')
+						else:
+							self.logger.info(f'  ❌ CAPTCHA solver finished with result: {outcome} ({duration_s:.1f}s)')
+						await self._demo_mode_log(
+							f'🔓 CAPTCHA solver finished: {outcome} ({duration_s:.1f}s)',
+							'info',
+							{'step': self.state.n_steps},
+						)
+
 						# Inject the outcome so the LLM sees what happened
+						msg = f'Waited {duration_s:.1f}s for {captcha_wait.vendor} CAPTCHA to be solved. Result: {outcome}.'
 						captcha_result = ActionResult(long_term_memory=msg)
 						if self.state.last_result:
 							self.state.last_result.append(captcha_result)
 						else:
 							self.state.last_result = [captcha_result]
+
+						# Count this as a step so subsequent steps have correct numbering
+						self.state.n_steps += 1
+
+						# Reset step timing to exclude the captcha wait from the next step's duration
+						self.step_start_time = time.time()
 				except Exception as e:
 					self.logger.warning(f'Phase 0 captcha wait failed (non-fatal): {e}')
 
